@@ -1,3 +1,8 @@
+#define BUF_SIZE 1024
+#define PORT 8001
+#define LISTEN_BACKLOG 32
+#define MAX_CLIENTS 4
+#define NUM_MSG_PER_CLIENT 5
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,58 +59,7 @@ int main() {
 
   exit(EXIT_SUCCESS);
 }
-/*
-Questions to answer at top of server.c:
-(You should not need to change client.c)
-Understanding the Client:
-1. How is the client sending data to the server? What protocol?
-   The client creates a socket with socket(AF_INET, SOCK_STREAM, 0), connects
-   to 127.0.0.1:8001 with connect(), and sends data with write(). SOCK_STREAM
-   over AF_INET means TCP (over IPv4): a reliable, ordered byte stream.
-2. What data is the client sending to the server?
-   It sends 5 messages ("Hello", "Apple", "Car", "Green", "Dog"), one per
-   second. Each message is a full BUF_SIZE (1024-byte) buffer: the string
-   padded with NULs by strncpy().
 
-Understanding the Server:
-1. Explain the argument that the `run_acceptor` thread is passed as an argument.
-   It is a pointer to a struct acceptor_args (cast from void *). It holds an
-   atomic_bool `run` flag that main() clears to tell the acceptor to stop,
-   a pointer to the shared list_handle (where received messages are stored),
-   and a pointer to the mutex (list_lock) protecting that list.
-2. How are received messages stored?
-   Each message is copied into a malloc'd BUF_SIZE buffer, put in a malloc'd
-   list_node, and appended to a singly linked list via add_to_list(), which
-   uses the list_handle's `last` pointer and increments `count`. The list is
-   shared by all client threads, so access is guarded by a mutex.
-3. What does `main()` do with the received messages?
-   main() starts the acceptor thread, waits until MAX_CLIENTS *
-   NUM_MSG_PER_CLIENT messages have arrived, then stops the acceptor (which
-   stops the client threads). It then calls collect_all(), which prints each
-   message, frees every node and its data, and returns the total; main()
-   checks that total equals the list count.
-4. How are threads used in this sample code?
-   There is the main thread, one acceptor thread (accepts connections and
-   launches/cleans up client threads), and one client thread per connected
-   client (reads that client's messages and adds them to the shared list).
-   They share the list, protected by a mutex, and are stopped via atomic
-   `run` flags.
-
-Non-blocking sockets:
-- How are sockets made non-blocking?
-  set_non_blocking() uses fcntl(fd, F_GETFL) to get the current flags and
-  then fcntl(fd, F_SETFL, flags | O_NONBLOCK) to add the O_NONBLOCK flag.
-- What sockets are made non-blocking?
-  The listening (server) socket in run_acceptor(), and each accepted client
-  socket (cfd) in run_client().
-- Why? What purpose does it serve?
-  Blocking accept() and read() calls would sleep until a connection or data
-  arrives, so a thread could never notice its `run` flag was cleared and
-  could not be stopped/joined (e.g. if fewer clients connect than expected,
-  or a client sends nothing). With non-blocking sockets, accept()/read()
-  return immediately with EAGAIN/EWOULDBLOCK when nothing is ready, so the
-  loops keep re-checking `run` and can shut down cleanly.
-*/
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -117,11 +71,7 @@ Non-blocking sockets:
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#define BUF_SIZE 1024
-#define PORT 8001
-#define LISTEN_BACKLOG 32
-#define MAX_CLIENTS 4
-#define NUM_MSG_PER_CLIENT 5
+
 
 #define handle_error(msg)                                                      \
   do {                                                                         \
